@@ -1,0 +1,373 @@
+{
+    "cPages": {
+        "lastOpened": {
+            "timestamp": "1:1",
+            "value": "0c505f8b-953d-4158-ba91-f9045b9f39d6"
+        },
+        "original": {
+            "timestamp": "1:2",
+            "value": 21
+        },
+        "pages": [
+            {
+                "id": "0c505f8b-953d-4158-ba91-f9045b9f39d6",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "ba"
+                },
+                "modifed": "1796192035073",
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 0
+                },
+                "scrollTime": {
+                    "timestamp": "1:1",
+                    "value": "2026-12-02T06:13:54Z"
+                },
+                "template": {
+                    "timestamp": "1:2",
+                    "value": "Blank"
+                },
+                "verticalScroll": {
+                    "timestamp": "1:1",
+                    "value": 2462.9748681695046
+                }
+            },
+            {
+                "id": "d693e02f-0ba6-4385-b3d3-6e9566bf2d59",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bb"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 1
+                }
+            },
+            {
+                "id": "4e1988c2-e64d-48ec-bd91-ae6fecea4a28",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bc"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 2
+                }
+            },
+            {
+                "id": "b2fe29f6-7269-4d65-a1d6-7ac42ade217e",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bd"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 3
+                }
+            },
+            {
+                "id": "726cc894-a920-43b2-a267-839778d9c9a5",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "be"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 4
+                }
+            },
+            {
+                "id": "57b082b3-0601-4360-9430-8927ba2a45a6",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bf"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 5
+                }
+            },
+            {
+                "id": "4fd4348b-c469-487d-bc25-218f00df435f",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bg"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 6
+                }
+            },
+            {
+                "id": "f638c2d6-d5cf-4506-be69-a52228cf2273",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bh"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 7
+                }
+            },
+            {
+                "id": "28b93d21-7485-4e1d-8c43-29b72145f5b6",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bi"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 8
+                }
+            },
+            {
+                "id": "90f46614-a214-483f-a6df-c6a019e6b04d",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bj"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 9
+                }
+            },
+            {
+                "id": "59bd5148-4dfd-47eb-9181-1c76293bd06b",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bk"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 10
+                }
+            },
+            {
+                "id": "46cf9991-be20-4fea-a03f-45e6f067ca94",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bl"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 11
+                }
+            },
+            {
+                "id": "91416a88-256a-48bc-b057-c69047dd90fb",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bm"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 12
+                }
+            },
+            {
+                "id": "3bf85e1a-804f-4dd7-ae35-b5e17105f0a7",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bn"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 13
+                }
+            },
+            {
+                "id": "36a3c52d-72a4-4045-97a1-dc43304ee715",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bo"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 14
+                }
+            },
+            {
+                "id": "9c19793a-4f3c-46d2-addd-c5a054862c11",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bp"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 15
+                }
+            },
+            {
+                "id": "cd261c34-4861-451a-baea-472d65614416",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bq"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 16
+                }
+            },
+            {
+                "id": "af503e23-6792-464b-98b1-1a6b0da71603",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "br"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 17
+                }
+            },
+            {
+                "id": "641ff93d-cd65-4e1b-b34d-57c07c565987",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bs"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 18
+                }
+            },
+            {
+                "id": "72be244a-16fa-4539-aad9-a8d82532d567",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bt"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 19
+                }
+            },
+            {
+                "id": "1e29da72-970f-45c8-9eaf-a89882956054",
+                "idx": {
+                    "timestamp": "1:2",
+                    "value": "bu"
+                },
+                "redir": {
+                    "timestamp": "1:2",
+                    "value": 20
+                }
+            }
+        ],
+        "uuids": [
+            {
+                "first": "86e0534c-f305-5044-a6c6-cac166a6c271",
+                "second": 1
+            }
+        ]
+    },
+    "coverPageNumber": -1,
+    "customZoomCenterX": 0,
+    "customZoomCenterY": 936,
+    "customZoomOrientation": "portrait",
+    "customZoomPageHeight": 1872,
+    "customZoomPageWidth": 1404,
+    "customZoomScale": 1,
+    "documentMetadata": {
+    },
+    "dummyDocument": false,
+    "extraMetadata": {
+        "LastActiveTool": "primary",
+        "LastBallpointColor": "Black",
+        "LastBallpointSize": "2",
+        "LastBallpointv2Color": "Black",
+        "LastBallpointv2Size": "2",
+        "LastBrushColor": "",
+        "LastBrushThicknessScale": "",
+        "LastCalligraphyColor": "Red",
+        "LastCalligraphySize": "1",
+        "LastClearPageColor": "Black",
+        "LastClearPageSize": "2",
+        "LastColor": "",
+        "LastEraseSectionColor": "Black",
+        "LastEraseSectionSize": "2",
+        "LastEraserColor": "Black",
+        "LastEraserSize": "2",
+        "LastEraserThicknessScale": "",
+        "LastEraserTool": "EraseSection",
+        "LastFinelinerColor": "Black",
+        "LastFinelinerSize": "2",
+        "LastFinelinerv2Color": "Black",
+        "LastFinelinerv2Size": "1",
+        "LastHighlighterColor": "Black",
+        "LastHighlighterSize": "2",
+        "LastHighlighterv2Color": "ArgbCode",
+        "LastHighlighterv2ColorCode": "4294962549",
+        "LastHighlighterv2Size": "1",
+        "LastMarkerColor": "Black",
+        "LastMarkerSize": "2",
+        "LastMarkerv2Color": "Black",
+        "LastMarkerv2Size": "3",
+        "LastPaintbrushColor": "Black",
+        "LastPaintbrushSize": "2",
+        "LastPaintbrushv2Color": "Black",
+        "LastPaintbrushv2Size": "3",
+        "LastPen": "Calligraphy",
+        "LastPenColor": "",
+        "LastPenThicknessScale": "",
+        "LastPencil": "",
+        "LastPencilColor": "Black",
+        "LastPencilSize": "2",
+        "LastPencilThicknessScale": "",
+        "LastPencilv2Color": "Black",
+        "LastPencilv2Size": "1",
+        "LastReservedPenColor": "Black",
+        "LastReservedPenSize": "2",
+        "LastSelectionToolColor": "Black",
+        "LastSelectionToolSize": "2",
+        "LastShadingMarkerColor": "ArgbCode",
+        "LastShadingMarkerColorCode": "1075912220",
+        "LastShadingMarkerSize": "2",
+        "LastSharpPencilColor": "Black",
+        "LastSharpPencilSize": "2",
+        "LastSharpPencilv2Color": "Black",
+        "LastSharpPencilv2Size": "2",
+        "LastSolidPenColor": "Black",
+        "LastSolidPenSize": "2",
+        "LastTool": "Finelinerv2",
+        "LastZoomToolColor": "Black",
+        "LastZoomToolSize": "2",
+        "SecondaryBallpointv2Color": "Gray",
+        "SecondaryBallpointv2Size": "2",
+        "SecondaryCalligraphyColor": "Black",
+        "SecondaryCalligraphySize": "1",
+        "SecondaryFinelinerv2Color": "Gray",
+        "SecondaryFinelinerv2Size": "2",
+        "SecondaryHighlighterv2Color": "HighlighterYellow",
+        "SecondaryHighlighterv2Size": "1",
+        "SecondaryMarkerv2Color": "Black",
+        "SecondaryMarkerv2Size": "2",
+        "SecondaryPaintbrushv2Color": "Gray",
+        "SecondaryPaintbrushv2Size": "3",
+        "SecondaryPen": "Highlighterv2",
+        "SecondaryPencilv2Color": "Black",
+        "SecondaryPencilv2Size": "1",
+        "SecondaryShadingMarkerColor": "ArgbCode",
+        "SecondaryShadingMarkerColorCode": "1946071552",
+        "SecondaryShadingMarkerSize": "1",
+        "SecondarySharpPencilv2Color": "Black",
+        "SecondarySharpPencilv2Size": "1",
+        "ThicknessScale": ""
+    },
+    "fileType": "pdf",
+    "fontName": "",
+    "formatVersion": 2,
+    "lastOpenedPage": 0,
+    "lineHeight": -1,
+    "margins": 180,
+    "orientation": "portrait",
+    "pageCount": 21,
+    "pageTags": [
+    ],
+    "sizeInBytes": "3036069",
+    "tags": [
+    ],
+    "textAlignment": "justify",
+    "textScale": 1,
+    "zoomMode": "bestFit"
+}

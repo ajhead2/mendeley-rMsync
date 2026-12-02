@@ -186,7 +186,7 @@ class Folder:
 
 # Python wrapper for rmapi
 class RmApi:
-    def __init__(self, exec_path = "./rmapi"):
+    def __init__(self, exec_path = "./rmapi.exe"):
         self.path = exec_path
 
     def _run(self, *args):
@@ -216,7 +216,7 @@ class RmApi:
     def download(self, rfolder, rfile, outpath):
         """Download a single file from remarkable <rfolder/rfile> path exported with annotations"""
         rpath="{}/{}".format(rfolder, rfile)
-        out = self._run("geta", "-a", rpath)
+        out = self._run("geta", "--a", rpath)
         localpath = "{}-annotations.pdf".format(rfile)      # the downloaded file format
         if not os.path.exists(localpath):
             raise Exception("File not downloaded from remarkable cloud: {}".format(rpath))
@@ -305,6 +305,21 @@ def main():
         path = None
         for file_ in mdoc.files.iter():
             path = file_.download(".")
+
+            # Remove multipart HTTP packaging from PDF
+            pdf_path = Path(path)
+            data = pdf_path.read_bytes()
+
+            if not data.startswith(b"%PDF-"):
+                start = data.find(b"%PDF-")
+                end = data.rfind(b"%%EOF")
+
+                if start >= 0 and end > start:
+                    pdf_path.write_bytes(data[start:end+5] + b"\n")
+                    print("Removed multipart PDF packaging")
+                else:
+                    raise ValueError("Invalid PDF: " + str(path))
+
             break
         if not path:
             print("WARNING! no files attached for document: {}".format(mdoc.title))
