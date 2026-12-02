@@ -7,3 +7,10 @@ rmapi
 
 *.zip
 trash/
+*.pyc
+*.pdf
+*.rmdoc
+*.svg
+*.rmdoc
+*.rm
+*.rmdoc

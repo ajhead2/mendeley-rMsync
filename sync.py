@@ -24,23 +24,12 @@
 # same action would also sync any papers and associated annotations 
 # already added in remarkable to mendeley i.e., highlights and notes 
 # added in remarkable would appear on mendeley (after a mendeley sync).
-# Furthermore, the papers removed from the mendeley folder would be 
-# removed from remarkable with a latest version saved to trash folder 
-# for recovering any missed annotations later.
-# 
-#
-# Disclaimer:
-# Documents synced with remarkable MAY lose *all* previously attached 
-# files and annotations. It is expected that all further work 
-# on that document will be done in remarkable. It will stop getting 
-# affected as soon as the document is moved out of the remarkabe folder.
-# Not surprisingly, this is the next big TODO i.e., how to sync documents 
-# without losing mendeley annotations and notes.
-#
-
+# Original attachments are preserved. Generated exports are separate attachments.
+# Native archives are backed up locally; tablet documents are not auto-deleted.
 
 from pathlib import Path
 from pprint import pprint
+from render_rmdoc import render_rmdoc
 import shutil
 import logging
 import os
@@ -52,6 +41,16 @@ from urllib import parse
 import json
 import subprocess
 import uuid
+import tempfile
+import zipfile
+import hashlib
+import re
+import sys
+import time
+from contextlib import contextmanager
+
+BASE = Path(__file__).resolve().parent
+os.chdir(BASE)
 
 from mendeley import Mendeley, MendeleyAuthorizationCodeAuthenticator
 from mendeley.session import MendeleySession
@@ -191,13 +190,10 @@ class RmApi:
 
     def _run(self, *args):
         args = (self.path, *args)
-        popen = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        ret = popen.wait()
-        output = popen.stdout.read()
-        error = popen.stderr.read()
-        if ret != 0:
-            raise Exception("RmAPI {} command failed: {}".format(args, error))
-        return output
+        result = subprocess.run(args, capture_output=True)
+        if result.returncode != 0:
+            raise RuntimeError("RmAPI {} failed: {}".format(args, result.stderr.decode(errors="replace")))
+        return result.stdout
 
     def subfolders(self, parent=None):
         out = self._run("ls") if not parent else self._run("ls", parent)
@@ -213,151 +209,195 @@ class RmApi:
         entries = [e.split("\t") for e in entries]
         return [e[1] for e in entries if e[0] == "[f]"]
 
-    def download(self, rfolder, rfile, outpath):
-        """Download a single file from remarkable <rfolder/rfile> path exported with annotations"""
-        rpath="{}/{}".format(rfolder, rfile)
-        out = self._run("geta", "--a", rpath)
-        localpath = "{}-annotations.pdf".format(rfile)      # the downloaded file format
-        if not os.path.exists(localpath):
-            raise Exception("File not downloaded from remarkable cloud: {}".format(rpath))
-        shutil.move(localpath, outpath)
-        os.remove("{}.zip".format(rfile))
+    def upload(self, path, folder):
+        self._run('put', str(path), folder)
 
-    def upload(self, inpath, rfolder):
-        """Upload a single local file to remarkable <rfolder>"""
-        self._run("put", inpath, rfolder)
+    def ensure(self, path):
+        parent = ''
+        for name in path.split('/'):
+            target = '/'.join(filter(None, [parent, name]))
+            if name not in self.subfolders(parent or None):
+                self._run('mkdir', target)
+            parent = target
 
-    def remove(self, rfolder, rfile):
-        """Delete a single file on remarkable <rfolder>/<rfile>"""
-        rpath="{}/{}".format(rfolder, rfile)
-        self._run("rm", rpath)
+    def move(self, old, new):
+        self._run('mv', old, new)
 
+    def archive(self, path, tmp):
+        result = subprocess.run([str(Path(self.path).resolve()), 'get', path], cwd=tmp, capture_output=True)
+        if result.returncode:
+            raise RuntimeError(result.stderr.decode(errors='replace'))
+        files = list(Path(tmp).glob('*.rmdoc'))
+        if len(files) != 1:
+            raise RuntimeError('Expected exactly one native archive')
+        return files[0]
 
-def to_filename(text, nospaces=False):
-    """Removes weird characters from a text to return a consistent name for file naming"""
-    # add rules as we go
-    text = text.replace(".", "")      # remove periods from title
-    return text
+SETTINGS = BASE / 'sync_settings.json'
+STATE = BASE / 'sync_state.json'
+ROOT = '3 Resources/Mendeley'
 
+def read_json(path, default):
+    return json.loads(path.read_text(encoding='utf-8')) if path.exists() else default
 
-# Main workflow
+def save_json(path, value):
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps(value, indent=2), encoding='utf-8')
+    os.replace(tmp, path)
+
+@contextmanager
+def lock():
+    import msvcrt
+    with open(BASE / 'sync.lock', 'a+b') as f:
+        f.seek(0); f.write(b'0'); f.flush(); f.seek(0)
+        try:
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise RuntimeError('Another synchronization is running')
+        try:
+            yield
+        finally:
+            f.seek(0); msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+
+def safe_name(name, limit=110):
+    name = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', str(name)).strip(' .')[:limit].rstrip(' .') or 'Untitled'
+    if name.split('.')[0].upper() in {'CON','PRN','AUX','NUL',*(f'COM{i}' for i in range(1,10)),*(f'LPT{i}' for i in range(1,10))}:
+        name = '_' + name
+    return name
+
+def collection_paths(folders):
+    by_id = {f.id:f for f in folders}
+    paths = {}
+    def visit(fid, trail=()):
+        if fid in trail: raise ValueError('Collection hierarchy cycle')
+        if fid in paths: return paths[fid]
+        f = by_id[fid]
+        parent = visit(f.parent, trail+(fid,)) if f.parent in by_id else ''
+        name = safe_name(f.name, 65)
+        siblings = [x for x in folders if x.parent == f.parent and safe_name(x.name,65).casefold() == name.casefold()]
+        if len(siblings)>1: name += ' ['+fid[:8]+']'
+        paths[fid] = '/'.join(filter(None,[parent,name]))
+        return paths[fid]
+    for fid in by_id: visit(fid)
+    return paths
+
+def scan(rm, folder):
+    result = [folder+'/'+n for n in rm.files(folder)]
+    for name in rm.subfolders(folder): result.extend(scan(rm, folder+'/'+name))
+    return result
+
+def export_names(docid):
+    name = f'{docid}-annotated.pdf'
+    return {name,name.replace('-','_')}
+
+def archive_digest(path):
+    h = hashlib.sha256()
+    with zipfile.ZipFile(path) as z:
+        for name in sorted(z.namelist()):
+            if name.endswith(('.rm','.pdf','.content')):
+                data = z.read(name)
+                if name.endswith('.content'):
+                    c = json.loads(data)
+                    # Ignore reading position; preserve page order and rendering metadata.
+                    for key in ('lastOpenedPage','coverPageNumber'): c.pop(key,None)
+                    if 'cPages' in c:
+                        c['cPages'].pop('lastOpened',None)
+                        for p in c['cPages']['pages']:
+                            for key in ('scrollTime','verticalScroll','modifed'): p.pop(key,None)
+                    data = json.dumps(c,sort_keys=True).encode()
+                h.update(name.encode()); h.update(hashlib.sha256(data).digest())
+        annotated = any(n.endswith('.rm') for n in z.namelist())
+    return h.hexdigest(), annotated
+
+def sync_back(rm, path, doc, entry):
+    with tempfile.TemporaryDirectory() as tmp:
+        archive = rm.archive(path,tmp)
+        digest, annotated = archive_digest(archive)
+        backup = BASE/'native_backups'/doc.id
+        backup.mkdir(parents=True,exist_ok=True)
+        dest = backup/(digest+'.rmdoc')
+        if not dest.exists():
+            stage = dest.with_suffix('.tmp'); shutil.copy2(archive,stage); os.replace(stage,dest)
+        if entry.get('digest') == digest: return
+        old = [f for f in doc.files.iter() if f.file_name in export_names(doc.id)]
+        if annotated or old:
+            out = Path(tmp)/f'{doc.id}_annotated.pdf'.replace('-','_')
+            render_rmdoc(archive,out)
+            doc.attach_file(str(out))
+            ids = {f.id for f in old}
+            if not any(f.file_name in export_names(doc.id) and f.id not in ids for f in doc.files.iter()):
+                raise RuntimeError('New export not confirmed; previous attachments retained')
+            for f in old: f.delete()
+        entry['digest'] = digest
+        print('Synced:',path,flush=True)
+
+def upload_original(rm, doc, path):
+    with tempfile.TemporaryDirectory() as tmp:
+        for f in doc.files.iter():
+            if f.file_name in export_names(doc.id) or not f.file_name.lower().endswith('.pdf'): continue
+            p = Path(f.download(tmp)); data = p.read_bytes()
+            if not data.startswith(b'%PDF-'):
+                a,b = data.find(b'%PDF-'),data.rfind(b'%%EOF')
+                if a<0 or b<a: raise ValueError('Invalid PDF')
+                data = data[a:b+5]+b'\n'
+            folder,name = path.rsplit('/',1)
+            target = Path(tmp)/'upload'/ (name+'.pdf'); target.parent.mkdir(); target.write_bytes(data)
+            rm.upload(target,folder); return True
+    print('No original PDF:',doc.title,flush=True); return False
+
 def main():
-    # mendeley session
-    session = get_session()
-    
-    # Find the remarkable folder in mendeley
-    folders = Folder.get_folders(session)
-    mfolder = next(filter(lambda f: f.name == REMARKABLE_FOLDER_IN_MENDELEY, folders), None)
-    if not mfolder:
-        print("Cannot find '{}' folder in mendeley. \nHere's the flattened list of folders: {}", 
-            REMARKABLE_FOLDER_IN_MENDELEY, ", ".join([f.name for f in folders]))
-        raise Exception("Cannot find remarkable folder in mendeley!")
+    with lock():
+        settings = read_json(SETTINGS,{})
+        if 'collections' not in settings: raise RuntimeError('Open sync_gui.py and save collection selections first')
+        session = get_session(); folders = Folder.get_folders(session); paths = collection_paths(folders)
+        selected = set(settings['collections']); rm = RmApi(); state = read_json(STATE,{})
+        rm.ensure(ROOT)
+        existing = set(scan(rm,ROOT))
+        # Adopt legacy UUID-named papers, including the original test folder.
+        if 'Mendeley' in rm.subfolders(): existing.update(scan(rm,'Mendeley'))
+        docs = {}; memberships = {}
+        for f in folders:
+            if f.id not in selected: continue
+            folder = ROOT+'/'+paths[f.id]; rm.ensure(folder)
+            for d in f.documents(session):
+                docs[d.id]=d; memberships.setdefault(d.id,[]).append(folder)
+        # Retained documents continue syncing annotations even if deselected.
+        for did,e in state.items():
+            if did not in docs and e.get('path') in existing:
+                try: docs[did]=session.documents.get(did)
+                except Exception as exc: print('Retained document unavailable:',did,exc,flush=True)
+        errors = 0
+        for did,d in docs.items():
+            try:
+                e = state.setdefault(did,{})
+                old = e.get('path'); options = memberships.get(did,[])
+                legacy = [p for p in existing if p.endswith('---'+did)]
+                if not old and len(legacy)==1: old=legacy[0]; e['path']=old; save_json(STATE,state)
+                if len(legacy)>1 or (old and any(p!=old for p in legacy)):
+                    raise RuntimeError('Multiple legacy copies; resolve manually')
+                if old and old not in existing:
+                    raise RuntimeError('Tracked tablet document missing; resolve manually to avoid duplicates')
+                if old: sync_back(rm,old,d,e); save_json(STATE,state)
+                if not options: continue
+                folder = old.rsplit('/',1)[0] if old and old.rsplit('/',1)[0] in options else sorted(options,key=lambda p:(-p.count('/'),p.casefold()))[0]
+                name = safe_name(d.title); target = folder+'/'+name
+                if old and old.rsplit('/',1)[0]==folder and not old.endswith('---'+did): target=old
+                occupied = {p.casefold() for p in existing if p!=old}
+                if target.casefold() in occupied:
+                    if not old and not any(x.get('path','').casefold()==target.casefold() for x in state.values()):
+                        raise RuntimeError('Untracked matching tablet title; resolve manually before upload')
+                    target=folder+'/'+name+' ['+did[:8]+']'
+                if target.casefold() in occupied: raise RuntimeError('Target collision')
+                if old and old!=target:
+                    # Move to folder first, then rename using full destination path.
+                    rm.move(old,target); existing.remove(old); existing.add(target)
+                elif not old:
+                    if not upload_original(rm,d,target): continue
+                    existing.add(target)
+                e['path']=target; save_json(STATE,state)
+                print('Location:',target,flush=True)
+            except Exception as exc:
+                errors+=1; print('ERROR:',did,exc,flush=True)
+        print(f'Sync finished with {errors} error(s).',flush=True)
+        if errors: sys.exit(1)
 
-    # Get documents
-    mdocuments = mfolder.documents(session)
-    mfiles = {"{}---{}".format(to_filename(m.title), m.id) : idx  
-                for idx, m in enumerate(mdocuments)}      # all files names must be in this format
-
-    # # See what files are present in the tablet
-    rmapi = RmApi()
-    topfolders = rmapi.subfolders()
-    if MENDELEY_FOLDER_IN_REMARKABLE not in topfolders:
-        print("Cannot find '{}' root-level folder in remarkable.".format(MENDELEY_FOLDER_IN_REMARKABLE))
-        print("Create it if it does not exist, I won't.\nCurrent top-level folders: ", ", ".join(topfolders))
-        raise Exception("Cannot find mendeley folder in remarkable!")
-
-    rfiles = rmapi.files(MENDELEY_FOLDER_IN_REMARKABLE)
-    # print(rfiles)
-    
-    # Get the diff b/w mendeley and remarkable
-    m_and_r = [f for f in mfiles.keys() if f in rfiles]
-    m_minus_r = [f for f in mfiles.keys() if f not in rfiles]
-    r_minus_m = [f for f in rfiles if f not in mfiles.keys()]
-    # print(m_and_r, m_minus_r, r_minus_m)
-
-    # For documents in both, assume that remarkable has the updated file with annotations
-    # mendeley annotations are saved separately from the file itself so replacing the file 
-    # shouldn't affect the mendeley notes/comments.
-    for doc in m_and_r:
-        mdoc = mdocuments[mfiles[doc]]      
-        # download from remarkable with annotations
-        try:
-            localpath = "{}.pdf".format(uuid.uuid4().hex)
-            rmapi.download(MENDELEY_FOLDER_IN_REMARKABLE, doc, localpath)
-        except Exception as ex:
-            # Skip if the error is about not having any annotations at all
-            if "Failed to generate annotations" in str(ex):
-                print("Document skipped: {}. No annotations yet!".format(doc))
-                continue
-            raise
-        # NOTE: remove *all* currently attached files in mendeley
-        for file_ in mdoc.files.iter():
-            file_.delete()
-        mdoc.attach_file(localpath)
-        os.remove(localpath)
-        print("Document synced: {}".format(doc))
-
-    
-    # For documents in mendeley that are not in remarkable: add them to remarkable
-    # NOTE: we only consider first of the attached files for the document
-    for doc in m_minus_r:
-        mdoc = mdocuments[mfiles[doc]]
-        path = None
-        for file_ in mdoc.files.iter():
-            path = file_.download(".")
-
-            # Remove multipart HTTP packaging from PDF
-            pdf_path = Path(path)
-            data = pdf_path.read_bytes()
-
-            if not data.startswith(b"%PDF-"):
-                start = data.find(b"%PDF-")
-                end = data.rfind(b"%%EOF")
-
-                if start >= 0 and end > start:
-                    pdf_path.write_bytes(data[start:end+5] + b"\n")
-                    print("Removed multipart PDF packaging")
-                else:
-                    raise ValueError("Invalid PDF: " + str(path))
-
-            break
-        if not path:
-            print("WARNING! no files attached for document: {}".format(mdoc.title))
-            continue
-        properpath = "{}.pdf".format(doc)       # name in remarkable, proper format
-        shutil.move(path, properpath)
-        rmapi.upload(properpath, MENDELEY_FOLDER_IN_REMARKABLE)
-        os.remove(properpath)
-        print("Document added: {}".format(doc))
-        
-
-    # For documents in remarkable that are not in mendeley: remove them from remarkable,
-    # mendeley will be the source of truth. Any annotations made in remarkable that were 
-    # NOT previously synced will be lost.
-    TRASHDIR = "trash"
-    if not os.path.exists(TRASHDIR):   os.makedirs(TRASHDIR)
-    for doc in r_minus_m:
-        # before removing, try and download from remarkable if there are 
-        # annotations and save it to trash, just in case
-        try:
-            localpath = "{}.pdf".format(doc)
-            trashpath = "{}/{}".format(TRASHDIR, localpath)
-            rmapi.download(MENDELEY_FOLDER_IN_REMARKABLE, doc, localpath)
-            shutil.move(localpath, trashpath)
-        except Exception as ex:
-            # Skip if the error is about not having any annotations at all
-            if "Failed to generate annotations" not in str(ex):
-                raise
-        # delete it from remarkable
-        rmapi.remove(MENDELEY_FOLDER_IN_REMARKABLE, doc)
-        print("Document removed: {}".format(doc))
-    
-    # Remove any stray zip files
-    for item in os.listdir("."):    
-        if item.endswith(".zip"):   os.remove(item)
-
-    print("Sync complete! Refresh your mendeley and remarkable apps.")
-
-
-if __name__=='__main__':
-    main()
+if __name__=='__main__': main()
