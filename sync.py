@@ -29,7 +29,7 @@
 
 from pathlib import Path
 from pprint import pprint
-from render_rmdoc import render_rmdoc
+from render_rmdoc import render_rmdoc, RENDERER_VERSION
 import shutil
 import logging
 import os
@@ -308,6 +308,40 @@ def archive_digest(path):
         annotated = any(n.endswith('.rm') for n in z.namelist())
     return h.hexdigest(), annotated
 
+def pdf_bytes(file, folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    data = Path(file.download(str(folder))).read_bytes()
+    if not data.startswith(b'%PDF-'):
+        a, b = data.find(b'%PDF-'), data.rfind(b'%%EOF')
+        if a < 0 or b < a: raise ValueError('Invalid PDF download')
+        data = data[a:b+5]+b'\n'
+    import pymupdf
+    with pymupdf.open(stream=data, filetype='pdf') as pdf:
+        if not len(pdf): raise ValueError('Empty PDF')
+    return data
+
+
+def comparable(data):
+    # Ignore only trailing whitespace (SDK multipart extraction may add a newline).
+    return data.rstrip(b'\r\n \t')
+
+
+def preserve_original(file, doc, path, tmp):
+    data = pdf_bytes(file, Path(tmp)/('original-'+file.id))
+    relative = path.split(ROOT+'/',1)[-1].split('/')
+    folder = BASE/'original_pdfs'/Path(*[safe_name(x,65) for x in relative[:-1]])
+    folder.mkdir(parents=True,exist_ok=True)
+    name = safe_name(doc.title,85)+' ['+doc.id[:8]+']'
+    target = folder/(name+'.pdf')
+    if target.exists() and target.read_bytes()!=data:
+        target = folder/(name+' ['+hashlib.sha256(data).hexdigest()[:16]+'].pdf')
+    if not target.exists():
+        stage=target.with_suffix('.tmp'); stage.write_bytes(data); os.replace(stage,target)
+    if target.read_bytes()!=data: raise RuntimeError('Original backup verification failed')
+    print('Original preserved:',target,flush=True)
+    return target
+
+
 def sync_back(rm, path, doc, entry):
     with tempfile.TemporaryDirectory() as tmp:
         archive = rm.archive(path,tmp)
@@ -317,32 +351,55 @@ def sync_back(rm, path, doc, entry):
         dest = backup/(digest+'.rmdoc')
         if not dest.exists():
             stage = dest.with_suffix('.tmp'); shutil.copy2(archive,stage); os.replace(stage,dest)
-        if entry.get('digest') == digest: return
-        old = [f for f in doc.files.iter() if f.file_name in export_names(doc.id)]
-        if annotated or old:
-            out = Path(tmp)/f'{doc.id}_annotated.pdf'.replace('-','_')
-            render_rmdoc(archive,out)
+        files = list(doc.files.iter())
+        old = [f for f in files if f.file_name in export_names(doc.id)]
+        originals = [f for f in files if f.id not in {x.id for x in old} and f.file_name.lower().endswith('.pdf')]
+        if not annotated:
+            if old: raise RuntimeError('Native annotations missing; existing exports retained')
+            entry['digest']=digest
+            return
+        if entry.get('digest') == digest and entry.get('export_policy') == 1 and entry.get('renderer_version') == RENDERER_VERSION and len(old)==1 and not originals:
+            return
+        if len(originals)>1: raise RuntimeError('Multiple source PDFs; manual review required')
+        # Preserve the original before changing any remote attachment.
+        for f in originals: preserve_original(f,doc,path,tmp)
+        out = Path(tmp)/f'{doc.id}_annotated.pdf'.replace('-','_')
+        render_rmdoc(archive,out)
+        expected = comparable(out.read_bytes())
+        # Reuse an existing identical export (also handles retries).
+        verified = None
+        for f in old:
+            if comparable(pdf_bytes(f,Path(tmp)/('verify-'+f.id))) == expected:
+                verified=f; break
+        if verified is None:
+            ids = {f.id for f in files}
             doc.attach_file(str(out))
-            ids = {f.id for f in old}
-            if not any(f.file_name in export_names(doc.id) and f.id not in ids for f in doc.files.iter()):
-                raise RuntimeError('New export not confirmed; previous attachments retained')
-            for f in old: f.delete()
-        entry['digest'] = digest
-        print('Synced:',path,flush=True)
+            candidates=[f for f in doc.files.iter() if f.file_name in export_names(doc.id) and f.id not in ids]
+            for f in candidates:
+                if comparable(pdf_bytes(f,Path(tmp)/('verify-'+f.id))) == expected:
+                    verified=f; break
+        if verified is None:
+            raise RuntimeError('Uploaded PDF contents not confirmed; previous attachments retained')
+        for f in old+originals:
+            if f.id != verified.id: f.delete()
+        final = list(doc.files.iter())
+        if {f.id for f in final if f.file_name.lower().endswith('.pdf')} != {verified.id}:
+            raise RuntimeError('Expected exactly one PDF attachment; inspect Mendeley')
+        entry['digest']=digest
+        entry['export_policy']=1
+        entry['renderer_version']=RENDERER_VERSION
+        print('Synced (verified single PDF):',path,flush=True)
+
 
 def upload_original(rm, doc, path):
     with tempfile.TemporaryDirectory() as tmp:
         for f in doc.files.iter():
             if f.file_name in export_names(doc.id) or not f.file_name.lower().endswith('.pdf'): continue
-            p = Path(f.download(tmp)); data = p.read_bytes()
-            if not data.startswith(b'%PDF-'):
-                a,b = data.find(b'%PDF-'),data.rfind(b'%%EOF')
-                if a<0 or b<a: raise ValueError('Invalid PDF')
-                data = data[a:b+5]+b'\n'
-            folder,name = path.rsplit('/',1)
-            target = Path(tmp)/'upload'/ (name+'.pdf'); target.parent.mkdir(); target.write_bytes(data)
+            original=preserve_original(f,doc,path,tmp)
+            folder,name=path.rsplit('/',1)
+            target=Path(tmp)/'upload'/(name+'.pdf'); target.parent.mkdir(); shutil.copy2(original,target)
             rm.upload(target,folder); return True
-    print('No original PDF:',doc.title,flush=True); return False
+    print('No original PDF available; native recovery may be required:',doc.title,flush=True); return False
 
 def main():
     with lock():

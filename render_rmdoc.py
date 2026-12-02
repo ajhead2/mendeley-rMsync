@@ -15,6 +15,7 @@ from rmscene import read_blocks
 INKSCAPE = r"C:\Program Files\Inkscape\bin\inkscape.com"
 RM_WIDTH = 1872 * 72 / 226
 PADDING = 5
+RENDERER_VERSION = "0.3.1"
 
 
 # GlyphRange rectangles are in native tablet pixels, unlike rmc SVG units.
@@ -217,7 +218,7 @@ def render_rmdoc(archive_path, output_path):
                     overlay=True
                 )
 
-            # Preserve snap-to-text highlights as editable PDF annotations.
+            # Create highlight appearances; bake them into page content before saving.
             for rects, color in highlights:
                 shifted = [fitz.Rect(r.x0-left, r.y0-top, r.x1-left, r.y1-top)
                            for r in rects]
@@ -234,6 +235,8 @@ def render_rmdoc(archive_path, output_path):
                 f"x {bottom-top:.1f}"
             )
 
+        # Flatten annotation appearances without rasterizing searchable text.
+        output.bake(annots=True, widgets=False)
         output.save(
             str(output_path),
             garbage=4,
